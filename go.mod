@@ -1,6 +1,6 @@
 module github.com/jobindex-open/decap
 
-go 1.26
+go 1.27
 
 require (
 	github.com/chromedp/cdproto v0.0.0-20260427013145-5737772c319b
