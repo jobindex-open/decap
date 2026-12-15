@@ -16,7 +16,7 @@ COPY recap ./recap
 RUN go build ./cmd/...
 
 # use chrome headless for deployment image
-FROM chromedp/headless-shell:148.0.7778.97
+FROM chromedp/headless-shell:160.0.8195.19
 
 COPY --from=golang /app/decap /usr/local/bin/decap
 
