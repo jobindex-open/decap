@@ -189,9 +189,11 @@ func (ses session) createSiblingTabWithTimeout(timeout time.Duration) session {
 	id := fmt.Sprintf("%s_%s", ses.id, createSessionID())
 	sibling := session{id: id, timeout: timeout}
 	sibling.ctx, _ = chromedp.NewContext(ses.ctx)
-	sibling.ctx, _ = context.WithTimeout(sibling.ctx, timeout)
+	var timeoutFunc context.CancelFunc
+	sibling.ctx, timeoutFunc = context.WithTimeout(sibling.ctx, timeout)
 	sibling.cancel = context.CancelFunc(func() {
 		chromedp.Call(sibling.ctx, page.Close, cdp.Empty{})
+		timeoutFunc()
 	})
 	return sibling
 }
