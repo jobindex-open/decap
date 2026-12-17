@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/go-shiori/dom"
 	"golang.org/x/net/html"
@@ -43,7 +46,9 @@ func (r *Request) Execute(debug bool) (*Result, error) {
 	preprocessDocument(r.document)
 
 	parser := NewParser()
-	parser.Debug = debug
+	if debug {
+		parser.Logger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	}
 	err := parser.Execute(r.document)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse document: %v", err)
@@ -52,17 +57,23 @@ func (r *Request) Execute(debug bool) (*Result, error) {
 	res := &Result{
 		HTML: dom.InnerHTML(parser.article.Node),
 		Metadata: map[string]any{
-			"byline":        parser.article.Byline,
-			"excerpt":       parser.article.Excerpt,
-			"favicon":       parser.article.Favicon,
-			"image":         parser.article.Image,
-			"language":      parser.article.Language,
-			"length":        parser.article.Length,
-			"modifiedtime":  parser.article.ModifiedTime,
-			"publishedtime": parser.article.PublishedTime,
-			"sitename":      parser.article.SiteName,
-			"title":         parser.article.Title,
+			"byline":        parser.article.Byline(),
+			"excerpt":       parser.article.Excerpt(),
+			"favicon":       parser.article.Favicon(),
+			"image":         parser.article.ImageURL(),
+			"language":      parser.article.Language(),
+			"modifiedtime":  timeOrNil(parser.article.ModifiedTime()),
+			"publishedtime": timeOrNil(parser.article.PublishedTime()),
+			"sitename":      parser.article.SiteName(),
+			"title":         parser.article.Title(),
 		},
 	}
 	return res, nil
+}
+
+func timeOrNil(t time.Time, err error) *time.Time {
+	if err != nil {
+		return nil
+	}
+	return &t
 }

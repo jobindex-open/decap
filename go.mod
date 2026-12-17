@@ -6,7 +6,7 @@ require (
 	github.com/chromedp/cdproto v0.0.0-20260427013145-5737772c319b
 	github.com/chromedp/chromedp v0.15.1
 	github.com/go-shiori/dom v0.0.0-20230515143342-73569d674e1c
-	github.com/jobindex-open/go-readability v0.0.0-20260311143942-96dfdda26662
+	github.com/jobindex-open/go-readability v0.0.0-20261215151709-eb2a92afff5f
 	golang.org/x/net v0.55.0
 )
 
