@@ -1,6 +1,7 @@
 package decap
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -60,8 +61,8 @@ type QueryBlock struct {
 	Actions    []Action `json:"actions"`
 	Repeat     *int     `json:"repeat"`
 	While      *Action  `json:"while"`
-	cdpActions []chromedp.Action
-	cdpWhile   chromedp.Action
+	cdpActions []chromedp.Action[chromedp.Void]
+	cdpWhile   chromedp.Action[chromedp.Void]
 	cont       bool
 	pos        int
 }
@@ -121,14 +122,14 @@ func (r *Request) Execute() (*Result, error) {
 			time.Now().Format("[15:04:05]"), r.pos+1, len(r.Query), r.SessionID)
 
 		for i := 0; i < *block.Repeat; i++ {
-			err = block.cdpWhile.Do(tab.ctx)
+			err = chromedp.Do(tab.ctx, block.cdpWhile)
 			if err != nil {
 				return nil, err
 			}
 			if !block.cont {
 				break
 			}
-			err = chromedp.Run(tab.ctx, block.cdpActions...)
+			err = chromedp.Do(tab.ctx, block.cdpActions...)
 			if err != nil {
 				return nil, err
 			}
@@ -272,7 +273,13 @@ func (r *Request) parseQueryBlocks() error {
 	}
 
 	if r.hasListeningEvents() {
-		r.appendActions(network.Enable(), enableLifecycleEvents())
+		r.appendActions(
+			chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+				_, err := chromedp.Call(ctx, network.Enable, network.EnableParams{})
+				return err
+			}),
+			enableLifecycleEvents(),
+		)
 	}
 
 	r.res.Err = make([]string, len(r.Query))
@@ -498,7 +505,7 @@ func (r *Request) parseAction(xa Action) error {
 		if len(xa.Args()) == 0 {
 			r.appendActions(scrollToBottom())
 		} else {
-			r.appendActions(chromedp.ScrollIntoView(xa.Arg(1), chromedp.ByQuery))
+			r.appendActions(chromedp.ScrollIntoView(xa.Arg(1)))
 		}
 
 	case "sleep":
@@ -558,7 +565,7 @@ func validEvent(event string) bool {
 	return true
 }
 
-func (r *Request) appendActions(actions ...chromedp.Action) {
+func (r *Request) appendActions(actions ...chromedp.Action[chromedp.Void]) {
 	block := r.Query[r.pos]
 	block.cdpActions = append(block.cdpActions, actions...)
 }
