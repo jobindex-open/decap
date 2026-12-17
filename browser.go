@@ -191,7 +191,7 @@ func (ses session) createSiblingTabWithTimeout(timeout time.Duration) session {
 	sibling.ctx, _ = chromedp.NewContext(ses.ctx)
 	sibling.ctx, _ = context.WithTimeout(sibling.ctx, timeout)
 	sibling.cancel = context.CancelFunc(func() {
-		chromedp.Run(sibling.ctx, page.Close())
+		chromedp.Call(sibling.ctx, page.Close, cdp.Empty{})
 	})
 	return sibling
 }
@@ -205,121 +205,139 @@ func (ses *session) shutdown() {
 	ses.cancel()
 }
 
-func click(sel string) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
-		return chromedp.Click(sel, chromedp.NodeVisible).Do(ctx)
-	}
+func click(sel string) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		return chromedp.Do(ctx, chromedp.Click(sel, chromedp.NodeVisible))
+	})
 }
 
-func elementExists(sel string, res *bool) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
-		var nodes []*cdp.Node
-		err := chromedp.Run(ctx, chromedp.Nodes(sel, &nodes, chromedp.AtLeast(0)))
+func elementExists(sel string, res *bool) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		var query chromedp.QueryOption
+		nodes, err := chromedp.Run(ctx, chromedp.Nodes(sel, query, chromedp.AtLeast(0)))
 		*res = len(nodes) > 0
 		return err
-	}
+	})
 }
 
-func elementVisible(sel string, res *bool) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
+func elementVisible(sel string, res *bool) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 		findElem := fmt.Sprintf("var e = document.querySelector('%s')", sel)
 		isVisible := "!!(e.offsetWidth || e.offsetHeight || e.getClientRects().length)"
 		cmd := fmt.Sprintf("%s; e ? %s : false;", findElem, isVisible)
-		return chromedp.Run(ctx, chromedp.Evaluate(cmd, res))
-	}
+		tmp, err := chromedp.Run(ctx, chromedp.Evaluate[bool](cmd))
+		if err != nil {
+			return err
+		}
+		*res = tmp
+		return nil
+	})
 }
 
-func evaluate(cmd string, out *[]string) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
+func evaluate(cmd string, out *[]string) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 		var buf []byte
-		err := chromedp.Run(ctx, chromedp.Evaluate(cmd, &buf))
+		buf, err := chromedp.Run(ctx, chromedp.Evaluate[[]byte](cmd))
+		if err != nil {
+			return err
+		}
 		*out = append(*out, string(buf))
 		return err
-	}
+	})
 }
 
-func defaultWhile(res *bool) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
+func defaultWhile(res *bool) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 		*res = true
 		return nil
-	}
+	})
 }
 
-func enableLifecycleEvents() chromedp.ActionFunc {
-	return func(ctx context.Context) error {
-		err := page.Enable().Do(ctx)
+func enableLifecycleEvents() chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		_, err := chromedp.Call(ctx, page.Enable, page.EnableParams{})
 		if err != nil {
 			return err
 		}
-		return page.SetLifecycleEventsEnabled(true).Do(ctx)
-	}
-}
-
-func hideElements(sel string) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
-		cmd := fmt.Sprintf(`document.querySelectorAll('%s').forEach(e => e.style.visibility = "hidden");`, sel)
-		return chromedp.Run(ctx, chromedp.Evaluate(cmd, nil))
-	}
-}
-
-func loadHTML(html string) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
-		_, _, _, _, err := page.Navigate("about:blank").Do(ctx)
-		if err != nil {
-			return err
-		}
-
-		tree, err := page.GetFrameTree().Do(ctx)
-		if err != nil {
-			return err
-		}
-		return page.SetDocumentContent(tree.Frame.ID, html).Do(ctx)
-	}
-}
-
-func navigate(url string) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
-		_, _, _, _, err := page.Navigate(url).Do(ctx)
+		_, err = chromedp.Call(ctx, page.SetLifecycleEventsEnabled, page.SetLifecycleEventsEnabledParams{Enabled: true})
 		return err
-	}
+	})
 }
 
-func outerHTML(out *[]string) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
-		var ids []cdp.NodeID
-		chromedp.NodeIDs("document", &ids, chromedp.ByJSPath).Do(ctx)
+func hideElements(sel string) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		cmd := fmt.Sprintf(`document.querySelectorAll('%s').forEach(e => e.style.visibility = "hidden");`, sel)
+		return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](cmd))
+	})
+}
+
+func loadHTML(html string) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		_, err := chromedp.Call(ctx, page.Navigate, page.NavigateParams{URL: "about:blank"})
+		if err != nil {
+			return err
+		}
+
+		tree, err := chromedp.Call(ctx, page.GetFrameTree, cdp.Empty{})
+		if err != nil {
+			return err
+		}
+		_, err = chromedp.Call(ctx, page.SetDocumentContent, page.SetDocumentContentParams{FrameID: tree.FrameTree.Frame.ID})
+		return err
+	})
+}
+
+func navigate(url string) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		_, err := chromedp.Call(ctx, page.Navigate, page.NavigateParams{URL: url})
+		return err
+	})
+}
+
+func outerHTML(out *[]string) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		ids, err := chromedp.Run(ctx, chromedp.QueryNodeIDs(chromedp.JSPath("document")))
+		if err != nil {
+			return err
+		}
 		if len(ids) == 0 {
 			return fmt.Errorf("couldn't locate \"document\" node")
 		}
-		html, err := dom.GetOuterHTML().WithNodeID(ids[0]).Do(ctx)
-		*out = append(*out, html)
+		html, err := chromedp.Call(ctx, dom.GetOuterHTML, dom.GetOuterHTMLParams{NodeID: ids[0]})
+		*out = append(*out, html.OuterHTML)
 		return err
-	}
+	})
 }
 
-func printToPDF(buf *[]byte, margins []float64) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
+func printToPDF(buf *[]byte, margins []float64) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 		if len(margins) != 4 {
 			return fmt.Errorf("expected four margins (top, right, bottom, left)")
 		}
-		var err error
-		p := page.PrintToPDF()
-		p = p.WithMarginTop(margins[0]).WithMarginBottom(margins[2])
-		p = p.WithMarginLeft(margins[3]).WithMarginRight(margins[1])
-		*buf, _, err = p.Do(ctx)
-		return err
-	}
+		tmp, err := chromedp.Call(ctx, page.PrintToPDF,
+			page.PrintToPDFParams{
+				MarginTop:    &margins[0],
+				MarginBottom: &margins[2],
+				MarginLeft:   &margins[3],
+				MarginRight:  &margins[1],
+			})
+		if err != nil {
+			return err
+		}
+		*buf = tmp.Data
+		return nil
+	})
 }
 
-func removeElements(sel string) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
+func removeElements(sel string) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 		cmd := fmt.Sprintf("document.querySelectorAll('%s').forEach(e => e.remove());", sel)
-		return chromedp.Run(ctx, chromedp.Evaluate(cmd, nil))
-	}
+		return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](cmd))
+	})
 }
 
-func screenshot(args map[string]string, buf *[]byte) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
+func screenshot(args map[string]string, buf *[]byte) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 		var err error
 		if sel, ok := args["element"]; ok {
 			if padding, ok := args["padding"]; ok {
@@ -327,31 +345,39 @@ func screenshot(args map[string]string, buf *[]byte) chromedp.ActionFunc {
 					"document.querySelector('%s').setAttribute('style', 'padding:%s')",
 					sel, padding,
 				)
-				err = chromedp.Run(ctx, chromedp.Evaluate(cmd, nil))
+				err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](cmd))
 				if err != nil {
 					return fmt.Errorf("failed to add padding: %s", err)
 				}
 			}
-			err = chromedp.Run(ctx, chromedp.Screenshot(sel, buf, chromedp.NodeVisible))
+			tmp, err := chromedp.Run(ctx, chromedp.Screenshot(sel, chromedp.NodeVisible))
+			if err != nil {
+				return err
+			}
+			*buf = tmp
 		} else {
-			err = chromedp.Run(ctx, chromedp.FullScreenshot(buf, 100))
+			tmp, err := chromedp.Run(ctx, chromedp.FullScreenshot(100))
+			if err != nil {
+				return err
+			}
+			*buf = tmp
 		}
 		if err != nil {
 			return fmt.Errorf("failed to capture screenshot: %s", err)
 		}
 
 		return nil
-	}
+	})
 }
 
-func scrollToBottom() chromedp.ActionFunc {
-	return func(ctx context.Context) error {
-		return chromedp.Evaluate(scrollCmd, nil).Do(ctx)
-	}
+func scrollToBottom() chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](scrollCmd))
+	})
 }
 
-func listen(id *string, events ...string) chromedp.ActionFunc {
-	return func(ctx context.Context) error {
+func listen(id *string, events ...string) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 		mustEvents := make(map[string]bool)
 		for _, event := range events {
 			mustEvents[event] = true
@@ -359,7 +385,7 @@ func listen(id *string, events ...string) chromedp.ActionFunc {
 
 		ch := make(chan struct{})
 		cctx, cancel := context.WithCancel(ctx)
-		chromedp.ListenTarget(cctx, func(ev interface{}) {
+		chromedp.Listen(cctx, func(ev any) {
 			switch e := ev.(type) {
 			case *page.EventLifecycleEvent:
 				if ok := mustEvents[e.Name]; ok {
@@ -382,7 +408,7 @@ func listen(id *string, events ...string) chromedp.ActionFunc {
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-	}
+	})
 }
 
 var (
