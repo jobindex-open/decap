@@ -237,7 +237,6 @@ func elementVisible(sel string, res *bool) chromedp.Action[chromedp.Void] {
 
 func evaluate(cmd string, out *[]string) chromedp.Action[chromedp.Void] {
 	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		var buf []byte
 		buf, err := chromedp.Run(ctx, chromedp.Evaluate[[]byte](cmd))
 		if err != nil {
 			return err
@@ -339,7 +338,6 @@ func removeElements(sel string) chromedp.Action[chromedp.Void] {
 
 func screenshot(args map[string]string, buf *[]byte) chromedp.Action[chromedp.Void] {
 	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		var err error
 		if sel, ok := args["element"]; ok {
 			if padding, ok := args["padding"]; ok {
 				cmd := fmt.Sprintf(
@@ -362,9 +360,6 @@ func screenshot(args map[string]string, buf *[]byte) chromedp.Action[chromedp.Vo
 				return err
 			}
 			*buf = tmp
-		}
-		if err != nil {
-			return fmt.Errorf("failed to capture screenshot: %s", err)
 		}
 
 		return nil
