@@ -215,8 +215,7 @@ func click(sel string) chromedp.Action[chromedp.Void] {
 
 func elementExists(sel string, res *bool) chromedp.Action[chromedp.Void] {
 	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		var query chromedp.QueryOption
-		nodes, err := chromedp.Run(ctx, chromedp.Nodes(sel, query, chromedp.AtLeast(0)))
+		nodes, err := chromedp.Run(ctx, chromedp.Nodes(sel, chromedp.AtLeast(0)))
 		*res = len(nodes) > 0
 		return err
 	})
